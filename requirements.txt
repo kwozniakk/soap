@@ -1,51 +1,66 @@
-pyparsing
+# Core scientific and data libraries
+numpy
+scikit-learn
+pandas
 pyyaml
-kiui  
-torch_sparse
-cholespy
 matplotlib 
-dearpygui
-adabound 
-compress_pickle
-hickle
+
+# Image and Video Processing
+Pillow
 sk-video
-scikit-learn 
-facenet-pytorch
-torchmetrics 
-munch 
-termcolor
-dlib
-torchfile
-omegaconf
-wandb
-mediapipe
-numpy==1.23.1
-torch_scatter
-face_alignment
-trimesh
-tensorboard
-click
-pytz 
-dlib 
-accelerate
-dominate
-kornia
-onnxruntime_gpu 
-coloredlogs
 imgaug
+imageio-ffmpeg==0.4.7
+
+# Machine Learning and Deep Learning Frameworks
+accelerate
+# torch, torchvision, torchaudio should be installed separately based on CUDA version
+
+# Hugging Face Libraries
+transformers==4.44.2
+diffusers==0.27.2
+huggingface_hub==0.24.6
+
+# 3D and Geometry Processing
+trimesh
+kiui
 pymeshlab
 xatlas
 pyarrow
 Ninja
-rembg
-pandas
-transformers==4.44.2
-diffusers==0.27.2  
-imageio-ffmpeg==0.4.7 
-huggingface_hub==0.24.6
+torch_sparse
+torch_scatter
+
+# Face and Landmark Detection
+dlib
+face_alignment
+facenet-pytorch
+mediapipe
+
+# Utility and Helper Libraries
+pyparsing
+adabound 
+compress_pickle
+hickle
+munch 
+termcolor
+torchfile
+omegaconf
+wandb
+click
+pytz 
+dominate
+kornia
+coloredlogs
+dearpygui
+cholespy
+
+# ONNX Runtime
+onnxruntime_gpu
+
+# Git-based dependencies
 git+https://github.com/facebookresearch/pytorch3d.git  
 git+https://github.com/NVlabs/nvdiffrast.git
 git+https://github.com/mattloper/chumpy.git  
-#git+https://github.com/ashawkey/cubvh.git 
 git+https://github.com/TingtingLiao/smplx.git  
-git+https://github.com/TingtingLiao/deep3dface.git 
+git+https://github.com/TingtingLiao/deep3dface.git
+rembg

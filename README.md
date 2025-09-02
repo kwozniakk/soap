@@ -38,25 +38,49 @@
 - **`2025/04/29`** 🚀 SOAP is accpted by Siggraph2025.  
 
 # 🍀 Install  
-#### 1. Install environment    
+
+### 1. Clone the Repository
 ```bash
-sudo apt-get install libegl1-mesa-dev
-sudo apt-get install mesa-common-dev libegl1-mesa-dev libgles2-mesa-dev
-sudo apt-get install mesa-utils
-
-git clone --single-branch --branch main  https://github.com/TingtingLiao/soap.git
+git clone --single-branch --branch main https://github.com/TingtingLiao/soap.git
 cd soap 
-conda create -n soap python=3.10 -y
-conda activate soap   
-# For cuda-12.1 
-pip install torch==2.3.1 torchvision==0.18.1 torchaudio==2.3.1 --index-url https://download.pytorch.org/whl/cu121 
-# For cuda-11.8 
-pip install torch==2.3.1 torchvision==0.18.1 torchaudio==2.3.1 --index-url https://download.pytorch.org/whl/cu118 
+```
 
-pip install -r requirements.txt  
-``` 
-#### 2. Download Extra Data 
-<!-- Download [extra data](https://drive.google.com/file/d/1fiFsFV-fu94i3szSDjQp3mSdY18b1zKZ/view?usp=sharing) and unzip it as `./data`. -->
+### 2. Create a Virtual Environment
+We strongly recommend using a virtual environment to manage dependencies.
+```bash
+# Using venv (requires Python 3.10+)
+python3 -m venv soap-env
+source soap-env/bin/activate
+# On Windows, use: soap-env\Scripts\activate
+```
+
+### 3. Install System Dependencies
+For **Ubuntu/Debian**, these packages are required for rendering and for building some Python packages from source.
+```bash
+sudo apt-get update && sudo apt-get install -y libegl1-mesa-dev libgles2-mesa-dev mesa-utils cmake
+```
+
+### 4. Install Python Dependencies
+Due to complex dependencies, the Python packages should be installed in order.
+
+**A. Install PyTorch**
+First, install the version of PyTorch that matches your CUDA toolkit.
+```bash
+# For CUDA 12.1
+pip install torch==2.3.1 torchvision==0.18.1 torchaudio==2.3.1 --index-url https://download.pytorch.org/whl/cu121 
+
+# For CUDA 11.8
+pip install torch==2.3.1 torchvision==0.18.1 torchaudio==2.3.1 --index-url https://download.pytorch.org/whl/cu118 
+```
+
+**B. Install Remaining Packages**
+Now, install the remaining packages from the `requirements.txt` file. The file has been structured to handle complex dependencies in a stable order.
+```bash
+pip install -r requirements.txt
+```
+
+### 5. Download Required Data
+Download the required models and assets by running the provided script.
 ```bash 
 bash download.sh
 ```
