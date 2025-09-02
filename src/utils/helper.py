@@ -94,7 +94,7 @@ def pts_to_bbox(points):
     return [min_x, min_y, max_x, max_y]
 
 
-def create_flame_model(model_path="./data/flame/flame2020.pkl", upsample=False, create_segms=True, add_teeth=False, device='cuda'): 
+def create_flame_model(model_path, upsample=False, create_segms=True, add_teeth=False, device='cuda'):
     model = smplx.create(
         model_path=model_path, 
         model_type='flame',   

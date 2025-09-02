@@ -34,8 +34,6 @@ import coloredlogs, logging
 logger = logging.getLogger(__name__) 
 coloredlogs.install(level='DEBUG', logger=logger) 
 
-flame_model = create_flame_model()  
-
 renderer = Renderer()   
 providers = [
     ('CUDAExecutionProvider', {
@@ -557,6 +555,8 @@ if __name__ == "__main__":
     # ----------------- 
     logger.debug(f"Loading models...")
 
+    flame_model = create_flame_model(model_path=opt.flame_model_path, device=device)
+
     # face parser 
     face_parser = FaceParser(device=device, color_map=opt.part_color_map)
     logger.debug(f"Loaded face parser.")
@@ -571,53 +571,81 @@ if __name__ == "__main__":
 
     # load mv-diffusion model
     from src.model.pipe import MVDiffusionImagePipeline
-    logger.info(f"Loading multiview diffusion...")    
-    images_pipe = MVDiffusionImagePipeline.from_pretrained(
-        opt.image_diffusion.model,  
-        trust_remote_code=True,  
-        class_labels=opt.image_diffusion.class_labels,
-    ).to(device) 
-    normal_pipe = MVDiffusionImagePipeline.from_pretrained(
-        opt.normal_diffusion.model,  
-        trust_remote_code=True,  
-        class_labels=opt.normal_diffusion.class_labels,
-    ).to(device)
+    try:
+        logger.info(f"Loading multiview diffusion image model from: {opt.image_diffusion.model}")
+        images_pipe = MVDiffusionImagePipeline.from_pretrained(
+            opt.image_diffusion.model,
+            trust_remote_code=True,
+            class_labels=opt.image_diffusion.class_labels,
+        ).to(device)
+        logger.info("Successfully loaded image diffusion model.")
+
+        logger.info(f"Loading multiview diffusion normal model from: {opt.normal_diffusion.model}")
+        normal_pipe = MVDiffusionImagePipeline.from_pretrained(
+            opt.normal_diffusion.model,
+            trust_remote_code=True,
+            class_labels=opt.normal_diffusion.class_labels,
+        ).to(device)
+        logger.info("Successfully loaded normal diffusion model.")
+    except Exception as e:
+        logger.error(f"Failed to load diffusion models: {e}")
+        logger.error("Please ensure you have internet access and the model names in the config are correct.")
+        raise
     
     # FLAM Estimation Model 
-    if opt.flame_estimation_method == 'deep3dface':
-        logger.info(f"Loading deep3dface...")   
-        flame_estimator = PoseEstimator(
-            device=device,
-            checkpoints_dir=opt.deep3dface_ckptdir, 
-            bfm_folder=opt.bfm_folder
-        )
-    elif opt.flame_estimation_method == 'emoca':
-        from src.model.emoca import EMOCA, render_emoca_results
-        logger.info(f"Loading EMOCA from {opt.emoca_ckptdir}...")    
-        flame_estimator = EMOCA(
-            device=device, 
-            model_path=opt.emoca_ckptdir, 
-            model_name=opt.emoca_model_name, 
-            mode=opt.emoca_mode,  
-        )
-        logger.debug(f"Finihsed loading models!") 
-    elif opt.flame_estimation_method == 'vhap':
+    try:
+        if opt.flame_estimation_method == 'deep3dface':
+            logger.info(f"Loading deep3dface from checkpoint: {opt.deep3dface_ckptdir}")
+            flame_estimator = PoseEstimator(
+                device=device,
+                checkpoints_dir=opt.deep3dface_ckptdir,
+                bfm_folder=opt.bfm_folder
+            )
+            logger.info("Successfully loaded deep3dface.")
+        elif opt.flame_estimation_method == 'emoca':
+            from src.model.emoca import EMOCA, render_emoca_results
+            logger.info(f"Loading EMOCA from path: {opt.emoca_ckptdir}")
+            flame_estimator = EMOCA(
+                device=device,
+                model_path=opt.emoca_ckptdir,
+                model_name=opt.emoca_model_name,
+                mode=opt.emoca_mode,
+            )
+            logger.info("Successfully loaded EMOCA.")
+        else:
+            raise ValueError(f"Unknown flame estimation method: {opt.flame_estimation_method}, supported methods: deep3dface, emoca")
+    except Exception as e:
+        logger.error(f"Failed to load FLAME estimation model '{opt.flame_estimation_method}': {e}")
+        logger.error("Please ensure the model path in the config is correct and the model files are downloaded.")
+        raise
+
+    if opt.flame_estimation_method == 'vhap':
         raise NotImplementedError("VHAP is not supported yet!") 
     else:
         raise ValueError(
             f"Unknown flame estimation method: {opt.flame_estimation_method}, supported methods: deep3dface, emoca")
     
     # find images TODO: add style 
+    logger.info(f"Searching for images from source: {opt.image}")
     if os.path.isdir(opt.image):
         style = opt.image.split('/')[-1]
         image_files = find_files_from_dir(opt.image, exts=('.png', '.jpg', '.jpeg', '.webp'))
     elif opt.image.endswith('.txt'):
         style = opt.image.split('/')[-1].split('.')[0]
-        image_files = np.loadtxt(opt.image, dtype=str) 
-        image_files = [f"./data/examples/{style}/{f}" for f in image_files] 
+        try:
+            image_files = np.loadtxt(opt.image, dtype=str)
+            image_files = [os.path.join(opt.data_root, 'examples', style, f) for f in image_files]
+        except Exception as e:
+            logger.error(f"Could not read image list from {opt.image}: {e}")
+            raise
     elif opt.image.endswith('.png') or opt.image.endswith('.jpg') or opt.image.endswith('.jpeg') or opt.image.endswith('.webp'):
-        style = opt.image.split('/')[-2] 
+        style = os.path.basename(os.path.dirname(opt.image))
         image_files = [opt.image]
+
+    if not image_files:
+        logger.error(f"No images found from source: {opt.image}")
+        raise FileNotFoundError(f"No images found from source: {opt.image}")
+    logger.info(f"Found {len(image_files)} image(s) to process.")
 
     opt.save_dir = f"{opt.save_dir}/{style}"
 

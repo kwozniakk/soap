@@ -1,8 +1,9 @@
 ### Input 
 debug: False     
 save_dir: './output/'
-image: 'data/examples/real/b10162243d8f53fb159192dc9ea90256.jpg'
-# image: './data/examples/new.txt' 
+data_root: './data'
+image: '${data_root}/examples/real/b10162243d8f53fb159192dc9ea90256.jpg'
+# image: '${data_root}/examples/new.txt'
 exp_name: 'newest'
 # render
 bg_color: [1,1,1]
@@ -75,17 +76,17 @@ flip_input: False
 flame_estimation_method: 'deep3dface'
 
 # emoca  
-emoca_ckptdir: './data/emoca'
+emoca_ckptdir: '${data_root}/emoca'
 emoca_model_name: 'EMOCA_v2_lr_mse_20'
 emoca_mode: 'detail'
 
 # deep3dface
-bfm_folder: ./data/deep3dface/BFM/
-deep3dface_ckptdir: data/deep3dface/
+bfm_folder: '${data_root}/deep3dface/BFM/'
+deep3dface_ckptdir: '${data_root}/deep3dface/'
 
 ### flame  
-flame_template_path: ./data/flame/head_template_mesh.obj
-flame_model_path: ./data/flame/flame2020.pkl
+flame_template_path: '${data_root}/flame/head_template_mesh.obj'
+flame_model_path: '${data_root}/flame/flame2020.pkl'
 num_betas: 300 
 num_expression: 100 
 

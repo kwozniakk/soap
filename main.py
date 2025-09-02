@@ -44,8 +44,14 @@ class Trainer(nn.Module):
         self.device = torch.device("cuda")
         self.debug = opt.debug   
         self.bg_color = torch.tensor(opt.bg_color).to(self.device) 
-        style, subject = opt.image.split("/")[-2:]  
-        self.subject = subject.split(".")[0]  
+
+        # Robust path parsing
+        image_path = os.path.normpath(opt.image)
+        path_parts = image_path.split(os.sep)
+        subject_with_ext = path_parts[-1]
+        style = path_parts[-2] if len(path_parts) > 1 else 'default_style'
+        self.subject = os.path.splitext(subject_with_ext)[0]
+
         self.save_dir = os.path.join(opt.save_dir, style, self.subject, f'{len(opt.views)}-views', opt.exp_name) 
         os.makedirs(f'{self.save_dir}/video', exist_ok=True)
         os.makedirs(f'{self.save_dir}/recon', exist_ok=True)
@@ -61,24 +67,35 @@ class Trainer(nn.Module):
         # renderer 
         self.renderer = Renderer()  
         
-        self.flame_model = create_flame_model(
-            model_path=opt.flame_model_path, create_segms=True, add_teeth=False, device=self.device
-        )  
+        try:
+            logger.info(f"Loading FLAME model from: {opt.flame_model_path}")
+            self.flame_model = create_flame_model(
+                model_path=opt.flame_model_path, create_segms=True, add_teeth=False, device=self.device
+            )
+            self.body_model = create_flame_model(
+                model_path=opt.flame_model_path, create_segms=True, add_teeth=False, device=self.device
+            )
+            logger.info("Successfully loaded FLAME model.")
+        except FileNotFoundError:
+            logger.error(f"FLAME model not found at: {opt.flame_model_path}")
+            logger.error("Please ensure the path is correct and you have run the download script.")
+            raise
 
-        # flame  
-        self.body_model = create_flame_model(
-            model_path=opt.flame_model_path, create_segms=True, add_teeth=False, device=self.device
-        )  
-        
         self.ds = self.body_model.shapedirs.shape[-1]   # [V, 3, 400]
         self.dp = self.body_model.posedirs.shape[0]     # [4*9, V*3]
         self.dw = self.body_model.lbs_weights.shape[-1] # [V, 5]
         self.dj = self.body_model.J_regressor.shape[0]  # [J, V]
         
-        # self.faces = torch.tensor(self.body_model.faces.astype(np.int32)).to(self.device) 
-        # self.flame_tri = self.faces.clone()  
         # flame uv  
-        flame_template = Mesh.load_obj(opt.flame_template_path)  
+        try:
+            logger.info(f"Loading FLAME template from: {opt.flame_template_path}")
+            flame_template = Mesh.load_obj(opt.flame_template_path)
+            logger.info("Successfully loaded FLAME template.")
+        except FileNotFoundError:
+            logger.error(f"FLAME template not found at: {opt.flame_template_path}")
+            logger.error("Please ensure the path is correct and you have run the download script.")
+            raise
+
         if opt.uv_interpolate:  # mapping vt to vertices 
             ft = flame_template.ft.view(-1).long()
             f = flame_template.f.view(-1).long()
@@ -898,8 +915,23 @@ class Trainer(nn.Module):
         return mesh 
     
     def add_teeth(self, mesh, flame_attributes, betas):  
-        teeth_mesh = Mesh.load_obj(f'./data/teeth/teeth_tri2.obj', device=self.device)
-        teeth_mesh.auto_normal()
+        try:
+            logger.info("Loading teeth assets...")
+            teeth_mesh_path = os.path.join(self.opt.data_root, 'teeth', 'teeth_tri2.obj')
+            teeth_mask_path = os.path.join(self.opt.data_root, 'teeth', 'teeth_mask.txt')
+
+            teeth_mesh = Mesh.load_obj(teeth_mesh_path, device=self.device)
+            teeth_mesh.auto_normal()
+
+            with open(teeth_mask_path) as file:
+                teeth_mask = [int(line.rstrip()) for line in file]
+            logger.info("Successfully loaded teeth mesh and mask.")
+
+        except FileNotFoundError as e:
+            logger.error(f"Failed to load teeth assets: {e}")
+            logger.error("Please ensure the teeth assets exist in the data directory.")
+            raise
+
         id_mesh = self.body_model.v_template
         
         target = self.body_model(betas=betas).vertices[0]
@@ -910,9 +942,6 @@ class Trainer(nn.Module):
         # teeth_mesh.v[:, 2] -= 0.005 # move teeth back a little bit
   
         # load skinning and rigging
-        with open(f'./data/teeth/teeth_mask.txt') as file:
-            teeth_mask = [int(line.rstrip()) for line in file]
-        
         lbs_temp = [] 
         transl = []   
         expdir = [] 
@@ -943,14 +972,25 @@ class Trainer(nn.Module):
         # combine texture  
         if mesh.albedo.shape[0] != 2048:
             mesh.albedo = scale_img_hwc(mesh.albedo, (2048, 2048))
-            
-        tex = mesh.albedo.cpu().numpy()[..., ::-1] * 255  
-        img = cv2.imread(f'./data/teeth/teeth_color_map.png') * 0.6
-        tex[1024:, :1024,] = img
-        img = cv2.imread(f'./data/teeth/mouth_color_map.png')
-        tex[1024:, 1024:,] = img
-        albedo = cv2.cvtColor(tex / 255, cv2.COLOR_BGR2RGB) 
-        mesh.albedo = torch.tensor(albedo, dtype=torch.float32, device=self.device) 
+
+        try:
+            logger.info("Loading teeth color maps...")
+            teeth_color_map_path = os.path.join(self.opt.data_root, 'teeth', 'teeth_color_map.png')
+            mouth_color_map_path = os.path.join(self.opt.data_root, 'teeth', 'mouth_color_map.png')
+
+            tex = mesh.albedo.cpu().numpy()[..., ::-1] * 255
+            img = cv2.imread(teeth_color_map_path) * 0.6
+            if img is None: raise FileNotFoundError(f"Could not read {teeth_color_map_path}")
+            tex[1024:, :1024,] = img
+            img = cv2.imread(mouth_color_map_path)
+            if img is None: raise FileNotFoundError(f"Could not read {mouth_color_map_path}")
+            tex[1024:, 1024:,] = img
+            albedo = cv2.cvtColor(tex / 255, cv2.COLOR_BGR2RGB)
+            mesh.albedo = torch.tensor(albedo, dtype=torch.float32, device=self.device)
+            logger.info("Successfully loaded and combined teeth color maps.")
+        except FileNotFoundError as e:
+            logger.error(f"Failed to load teeth color maps: {e}")
+            raise
         # load texture and uv  
         mesh.f = torch.cat((mesh.f, teeth_mesh.f+(mesh.v.shape[0])), 0)
         mesh.v = torch.cat((mesh.v, teeth_mesh.v), 0)
@@ -977,14 +1017,18 @@ class Trainer(nn.Module):
             not os.path.exists(f'{self.save_dir}/parse_labels.pth'):
             
             mesh = self.geometry_optmization(data) 
+
+            flame_attributes_path = f'{self.save_dir}/flame_attributes.pth'
+            logger.info(f"Attempting to load flame attributes from {flame_attributes_path}")
+
             if self.opt.uv_tex == 'flame': 
                 mesh = albedo_from_images_possion_blending(self.renderer, mesh, data['image'], dilate=True) 
-                flame_attributes = torch.load(f'{self.save_dir}/flame_attributes.pth')
+                flame_attributes = torch.load(flame_attributes_path)
                 flame_attributes = dicts.to_device(flame_attributes, self.device)
 
             elif self.opt.uv_tex == 'xatlas':
                 mesh = albedo_from_images(self.renderer, mesh, data['image']) 
-                flame_attributes = torch.load(f'{self.save_dir}/flame_attributes.pth')
+                flame_attributes = torch.load(flame_attributes_path)
                 flame_attributes = dicts.to_device(flame_attributes, self.device)
 
             else:    
@@ -1060,20 +1104,34 @@ class Trainer(nn.Module):
             mesh.write(f'{self.save_dir}/recon/recon_textured.obj')
             self.render_360view(mesh, export_path=f'{self.save_dir}/video/reconstruction.mp4', input_pil=data['input_pil'])  
             torch.save(self.parse_labels, f'{self.save_dir}/parse_labels.pth') 
-        else:   
-            flame_attributes = torch.load(f'{self.save_dir}/flame_attributes.pth')
-            flame_attributes = dicts.to_device(flame_attributes, self.device)
-            mesh = Mesh.load_obj(f'{self.save_dir}/recon/recon_textured.obj', device=self.device)
-            self.body_model.set_params(flame_attributes)        
-            self.parse_labels = torch.load(f'{self.save_dir}/parse_labels.pth').to(self.device)
+        else:
+            logger.info("Found existing reconstruction results. Loading from disk...")
+            try:
+                flame_attributes = torch.load(f'{self.save_dir}/flame_attributes.pth')
+                flame_attributes = dicts.to_device(flame_attributes, self.device)
+                mesh = Mesh.load_obj(f'{self.save_dir}/recon/recon_textured.obj', device=self.device)
+                self.body_model.set_params(flame_attributes)
+                self.parse_labels = torch.load(f'{self.save_dir}/parse_labels.pth').to(self.device)
+                logger.info("Successfully loaded existing results.")
+            except FileNotFoundError as e:
+                logger.error(f"Failed to load existing results: {e}")
+                logger.error("Please delete the existing output directory or ensure all required files are present.")
+                raise
 
         self.render_360view(mesh, export_path=f'{self.save_dir}/video/reconstruction.mp4', input_pil=data['input_pil'])    
 
         uv_mask = None 
         if self.opt.add_teeth:
-            mesh = self.add_teeth(mesh, flame_attributes, data['betas'])  
-            uv_mask = np.array(Image.open('./data/teeth/inner_mouth_mask2.png').resize((2048, 2048))) > 0 
-            uv_mask = torch.tensor(uv_mask).to(self.device).float()
+            mesh = self.add_teeth(mesh, flame_attributes, data['betas'])
+            try:
+                uv_mask_path = os.path.join(self.opt.data_root, 'teeth', 'inner_mouth_mask2.png')
+                logger.info(f"Loading UV mask from: {uv_mask_path}")
+                uv_mask = np.array(Image.open(uv_mask_path).resize((2048, 2048))) > 0
+                uv_mask = torch.tensor(uv_mask).to(self.device).float()
+                logger.info("Successfully loaded UV mask.")
+            except FileNotFoundError:
+                logger.error(f"UV mask not found at: {uv_mask_path}")
+                raise
         
         for dr, past_back in self.opt.drivens.items():   
             self.save_animation_video(

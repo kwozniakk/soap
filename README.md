@@ -131,4 +131,91 @@ We thank the following projects for their contributions to the development of SO
 }
 ```
 
+# ⚙️ Configuration
+The behavior of the script is controlled by the parameters in the `configs/6views.yaml` file. Here is a detailed explanation of the parameters:
+
+### General
+| Parameter | Description |
+| --- | --- |
+| `debug` | If `True`, runs in debug mode, which may provide more verbose output or save intermediate results. |
+| `save_dir` | The directory where the output files will be saved. |
+| `image` | Path to the input image or a text file containing a list of image paths. |
+| `exp_name` | The name of the experiment. The results will be saved in a subdirectory with this name. |
+
+### Rendering
+| Parameter | Description |
+| --- | --- |
+| `bg_color` | The background color of the rendered images, specified as an RGB triplet (e.g., `[1,1,1]` for white). |
+| `img_res` | The resolution of the output images. |
+| `near` | The near clipping plane for the camera. |
+| `far` | The far clipping plane for the camera. |
+| `views` | A list of camera angles (in degrees) to generate multi-view images. |
+
+### Geometry Optimization
+| Parameter | Description |
+| --- | --- |
+| `vis_interval` | The interval (in iterations) at which to save visualizations during optimization. |
+| `uv_interpolate` | If `True`, interpolates UV coordinates. |
+| `uv_tex` | The type of UV texture to use. Can be `'flame'`, `'xatlas'`, or `'mix'`. `'flame'` uses the FLAME model's UVs, `'xatlas'` generates new UVs using xatlas, and `'mix'` combines both. |
+| `no_remesh` | If `True`, disables the remeshing process. |
+| `no_lmk_loss` | If `True`, disables the landmark loss term. |
+| `learnable_vc` | If `True`, makes the vertex colors learnable. |
+| `learnable_eyes` | If `True`, allows the eye positions to be learned. |
+| `eye_deg` | The degree of freedom for eye movement. |
+| `epoch` | The number of epochs for the optimization. |
+| `iters_per_epoch` | The number of iterations per epoch. |
+| `hair_warmup_epoch` | The number of epochs to warm up the hair model. |
+| `auto_uv` | If `True`, automatically generates UVs. |
+| `min_edge_length` | The minimum edge length for remeshing. |
+| `max_edge_length` | The maximum edge length for remeshing. |
+| `fix_neck` | If `True`, fixes the neck geometry. |
+| `albedo_res` | The resolution of the albedo texture. |
+
+### Teeth
+| Parameter | Description |
+| --- | --- |
+| `add_teeth` | If `True`, adds teeth to the model. |
+
+### Animation
+| Parameter | Description |
+| --- | --- |
+| `flag_relative_pose` | If `True`, uses a relative pose for animation. |
+| `drivens` | A dictionary of driving videos for animation and a boolean flag to enable/disable them. |
+| `render_res` | The resolution of the rendered animation. |
+
+### Loss Weights
+| Parameter | Description |
+| --- | --- |
+| `recon_w` | The weight for the reconstruction loss. |
+| `reg_w` | The weight for the regularization loss. |
+| `lmk_w` | The weight for the landmark loss. |
+| `eye_mask_w` | The weight for the eye mask loss. |
+| `eye_reg_w` | The weight for the eye regularization loss. |
+| `semantic_w` | The weight for the semantic loss. |
+
+### Processing
+| Parameter | Description |
+| --- | --- |
+| `shoulder_size` | The size of the shoulder region to include in the crop. |
+| `face_detector` | The face detector to use. Can be `'sfd'`. |
+| `flip_input` | If `True`, flips the input image horizontally. |
+| `flame_estimation_method` | The method to use for FLAME parameter estimation. Can be `'deep3dface'`, `'vhap'`, or `'emoca'`. |
+| `emoca_ckptdir` | The directory containing the EMOCA model checkpoints. |
+| `emoca_model_name` | The name of the EMOCA model to use. |
+| `emoca_mode` | The mode for EMOCA. Can be `'detail'`. |
+| `bfm_folder` | The folder containing the BFM model. |
+| `deep3dface_ckptdir` | The directory containing the Deep3DFaceRecon model checkpoints. |
+| `flame_template_path` | The path to the FLAME head template mesh. |
+| `flame_model_path` | The path to the FLAME model. |
+| `num_betas` | The number of shape parameters for the FLAME model. |
+| `num_expression` | The number of expression parameters for the FLAME model. |
+
+### Diffusion
+| Parameter | Description |
+| --- | --- |
+| `strength` | The strength of the diffusion process. |
+| `seed` | The random seed for the diffusion process. |
+| `image_diffusion` | Parameters for the image diffusion model. |
+| `normal_diffusion` | Parameters for the normal diffusion model. |
+| `diffusion_flame_condition` | If `True`, conditions the diffusion model on the FLAME parameters. |
 
