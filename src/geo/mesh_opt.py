@@ -63,17 +63,28 @@ def remesh_withuv(
         min_edgelen:torch.Tensor, #V
         max_edgelen:torch.Tensor, #V
         flip:bool,
-        max_vertices=1e6, 
+        max_vertices=1e6,
         vid_mask=None,
-        vt=None, 
-        ft=None
+        vt=None,
+        ft=None,
+        target_face_count=None,
+        area_ratio=0.5,
     ):
     from .remesh_uv import calc_edge_length, calc_edges, calc_face_collapses, calc_face_normals, calc_vertex_normals, collapse_edges, flip_edges, pack, prepend_dummies, remove_dummies, split_edges
+
+    # Dynamically adjust edge length based on face count
+    if target_face_count is not None:
+        face_count = faces.shape[0]
+        if face_count > target_face_count * 1.1:
+            max_edgelen = max_edgelen * 0.99
+        elif face_count < target_face_count * 0.9:
+            max_edgelen = max_edgelen * 1.01
+
 
     if vt is not None and ft is not None:
         if vt.shape[0] != vertices_etc.shape[0]:
             new_vt = torch.zeros((vertices_etc.shape[0], vt.shape[1]), dtype=vt.dtype, device=vt.device)
-            vertex_has_uv = torch.zeros(vertices_etc.shape[0], dtype=torch.bool, device=vertices_etc.device)  
+            vertex_has_uv = torch.zeros(vertices_etc.shape[0], dtype=torch.bool, device=vertices_etc.device)
             for i, (f, ft_idx) in enumerate(zip(faces, ft)):
                 for j in range(3):
                     v_idx = f[j]
@@ -82,13 +93,13 @@ def remesh_withuv(
                         new_vt[v_idx] = vt[vt_idx]
                         vertex_has_uv[v_idx] = True
             vt = new_vt
-            ft = faces.clone()  
+            ft = faces.clone()
 
     # dummies
     vertices_etc,faces = prepend_dummies(vertices_etc,faces)
     if vt is not None:
         vt,ft = prepend_dummies(vt,ft)
-        
+
     vertices = vertices_etc[:,:3] #V,3
     nan_tensor = torch.tensor([torch.nan],device=min_edgelen.device)
     min_edgelen = torch.concat((nan_tensor,min_edgelen))
@@ -99,107 +110,26 @@ def remesh_withuv(
     edge_length = calc_edge_length(vertices,edges) #E
     face_normals = calc_face_normals(vertices,faces,normalize=False) #F,3
     vertex_normals = calc_vertex_normals(vertices,faces,face_normals) #V,3
-    face_collapse = calc_face_collapses(vertices,faces,edges,face_to_edge,edge_length,face_normals,vertex_normals,min_edgelen,area_ratio=0.5)
-    shortness = (1 - edge_length / min_edgelen[edges].mean(dim=-1)).clamp_min_(0) #e[0,1] 0...ok, 1...edgelen=0
-    priority = face_collapse.float() + shortness
-    vertices_etc, _ = collapse_edges(vertices_etc,faces,edges,priority)
-    
-    # print('before split:', vertices_etc.shape, faces.shape, vt.shape, ft.shape)
-
-    # split
-    if vertices.shape[0]<max_vertices:
-        edges,face_to_edge = calc_edges(faces) #E,2 F,3
-        
-        vertices = vertices_etc[:,:3] #V,3
-        edge_length = calc_edge_length(vertices,edges) #E
-        splits = edge_length > max_edgelen[edges].mean(dim=-1)
-        if vid_mask is not None: 
-            vid_mask = torch.cat((torch.tensor([True], device=vid_mask.device), vid_mask))
-            splits = splits & vid_mask[edges].any(dim=-1)
-        
-        if vt is not None: 
-            vertices_etc, faces, vt, ft = split_edges(
-                vertices_etc, faces, edges, face_to_edge, splits, pack_faces=False,
-                vt=vt, ft=ft 
-                
-                )
-        else:
-            vertices_etc,faces = split_edges(vertices_etc,faces,edges,face_to_edge,splits,pack_faces=False)
-        
-        # if vt is not None: 
-        #     vt,ft = split_edges(vt,ft,ft_edges,ft_to_edge,splits,pack_faces=False)
-
-    vertices_etc,faces, used_vertices = pack(vertices_etc,faces, True)
-    vertices = vertices_etc[:,:3]
-
-    if vt is not None and ft is not None:
-        # vt, ft = pack(vt, ft) 
-        vt = vt[used_vertices]
-        ft = faces.clone()
-    
-
-    if flip:
-        edges,_,edge_to_face = calc_edges(faces,with_edge_to_face=True) #E,2 F,3
-        flip_edges(vertices,faces,edges,edge_to_face,with_border=False)
-    
-    new_v, new_f = remove_dummies(vertices_etc,faces)
-
-    if vt is not None:
-        new_vt, new_ft = remove_dummies(vt,ft)
-        return new_v, new_f, new_vt, new_f
-    
-    return new_v, new_f
-
-@torch.no_grad()
-def remesh_withuv_(
-        vertices_etc:torch.Tensor, #V,D
-        faces:torch.Tensor, #F,3 long
-        min_edgelen:torch.Tensor, #V
-        max_edgelen:torch.Tensor, #V
-        flip:bool,
-        max_vertices=1e6, 
-        vid_mask=None,
-        vt=None, 
-        ft=None
-    ):
-
-    # dummies
-    vertices_etc,faces = prepend_dummies(vertices_etc,faces)
-    if vt is not None:
-        vt,ft = prepend_dummies(vt,ft)
-        
-    vertices = vertices_etc[:,:3] #V,3
-    nan_tensor = torch.tensor([torch.nan],device=min_edgelen.device)
-    min_edgelen = torch.concat((nan_tensor,min_edgelen))
-    max_edgelen = torch.concat((nan_tensor,max_edgelen))
-
-    # collapse
-    edges,face_to_edge = calc_edges(faces) #E,2 F,3
-    edge_length = calc_edge_length(vertices,edges) #E
-    face_normals = calc_face_normals(vertices,faces,normalize=False) #F,3
-    vertex_normals = calc_vertex_normals(vertices,faces,face_normals) #V,3
-    face_collapse = calc_face_collapses(vertices,faces,edges,face_to_edge,edge_length,face_normals,vertex_normals,min_edgelen,area_ratio=0.5)
+    face_collapse = calc_face_collapses(vertices,faces,edges,face_to_edge,edge_length,face_normals,vertex_normals,min_edgelen,area_ratio=area_ratio)
     shortness = (1 - edge_length / min_edgelen[edges].mean(dim=-1)).clamp_min_(0) #e[0,1] 0...ok, 1...edgelen=0
     priority = face_collapse.float() + shortness
     vertices_etc, _ = collapse_edges(vertices_etc,faces,edges,priority)
 
-    # print('before split:', vertices_etc.shape, faces.shape, vt.shape, ft.shape)
-
     # split
     if vertices.shape[0]<max_vertices:
-        if vt is not None: 
+        if vt is not None:
             edges,face_to_edge, ft_edges, ft_to_edge = calc_edges(faces, ft=ft) #E,2 F,3
         else:
             edges,face_to_edge = calc_edges(faces) #E,2 F,3
-        
+
         vertices = vertices_etc[:,:3] #V,3
         edge_length = calc_edge_length(vertices,edges) #E
         splits = edge_length > max_edgelen[edges].mean(dim=-1)
-        if vid_mask is not None: 
+        if vid_mask is not None:
             vid_mask = torch.cat((torch.tensor([True], device=vid_mask.device), vid_mask))
             splits = splits & vid_mask[edges].any(dim=-1)
-        
-        if vt is not None: 
+
+        if vt is not None:
             vertices_etc, faces, vt, ft = split_edges(
                 vertices_etc, faces, edges, face_to_edge, splits, pack_faces=False,
                 vt=vt, ft=ft, ft_edges=ft_edges,
@@ -207,17 +137,14 @@ def remesh_withuv_(
                 )
         else:
             vertices_etc,faces = split_edges(vertices_etc,faces,edges,face_to_edge,splits,pack_faces=False)
-        
-        # if vt is not None: 
-        #     vt,ft = split_edges(vt,ft,ft_edges,ft_to_edge,splits,pack_faces=False)
 
-    vertices_etc,faces = pack(vertices_etc,faces)
+    vertices_etc,faces, used_vertices = pack(vertices_etc,faces, return_indices=True)
     vertices = vertices_etc[:,:3]
 
     if vt is not None and ft is not None:
-        vt, ft = pack(vt, ft) 
-    
-    print('after pack', vertices_etc.shape, faces.shape, vt.shape, ft.shape)
+        vt = vt[used_vertices]
+        ft = faces.clone()
+
 
     if flip:
         edges,_,edge_to_face = calc_edges(faces,with_edge_to_face=True) #E,2 F,3
@@ -227,10 +154,10 @@ def remesh_withuv_(
 
     if vt is not None:
         new_vt, new_ft = remove_dummies(vt,ft)
-        return new_v, new_f, new_vt, new_ft
-    
+        return new_v, new_f, new_vt, new_f
+
     return new_v, new_f
-    
+
 
 def lerp_unbiased(a:torch.Tensor,b:torch.Tensor,weight:float,step:int):
     """lerp with adam's bias correction"""

@@ -685,13 +685,15 @@ class Trainer(nn.Module):
                     
                     
                     v_attr_with_mask, faces, self.vt, self.ft = remesh_withuv(
-                        v_attr_with_mask, self.faces, 
-                        self.body_model.v_template.new_ones(N) * self.opt.min_edge_length, 
+                        v_attr_with_mask, self.faces,
+                        self.body_model.v_template.new_ones(N) * self.opt.min_edge_length,
                         self.body_model.v_template.new_ones(N) * self.opt.max_edge_length,
-                        flip=False, 
-                        vid_mask=vid_mask, 
-                        vt=self.vt, 
-                        ft=self.ft
+                        flip=self.opt.remesh_flip,
+                        vid_mask=vid_mask,
+                        vt=self.vt,
+                        ft=self.ft,
+                        target_face_count=self.opt.target_face_count,
+                        area_ratio=self.opt.area_ratio,
                     )
                     
                     face_mask = v_attr_with_mask[:, -1] > 0.5  
@@ -713,12 +715,12 @@ class Trainer(nn.Module):
                     if non_remesh_vid is not None:
                         vid_mask = ids2mask(non_remesh_vid, N, device=self.device, reverse=True)
                     
-                    v_attr, faces = remesh(            
-                        v_attr, self.faces, 
-                        v.new_ones(N) * self.opt.min_edge_length, 
+                    v_attr, faces = remesh(
+                        v_attr, self.faces,
+                        v.new_ones(N) * self.opt.min_edge_length,
                         v.new_ones(N) * self.opt.max_edge_length,
-                        flip=True, 
-                        vid_mask=vid_mask
+                        flip=self.opt.remesh_flip,
+                        vid_mask=vid_mask,
                     ) 
                     self.faces = faces.int()
                     v_attr, self.parse_labels = v_attr.split([v_attr.shape[1]-3, 3], 1)
